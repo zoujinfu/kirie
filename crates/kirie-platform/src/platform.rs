@@ -667,6 +667,17 @@ impl PlatformState {
             tracing::error!(output = %ctx.name, "adapter cannot present to this surface");
             return;
         };
+        // Lock the swapchain format to Rgba8UnormSrgb when the surface supports it.
+        // Renderers build their pipelines once from the initial target format, while
+        // surface reconfiguration (resize / scale / Outdated) could otherwise flip the
+        // swapchain between Rgba8UnormSrgb and Bgra8UnormSrgb and cause wgpu validation
+        // panics ("Render pipeline targets are incompatible with render pass").
+        let caps_formats = surface.get_capabilities(&gpu.adapter).formats;
+        if caps_formats.contains(&wgpu::TextureFormat::Rgba8UnormSrgb) {
+            config.format = wgpu::TextureFormat::Rgba8UnormSrgb;
+        } else if let Some(first) = caps_formats.first() {
+            config.format = *first;
+        }
         config.present_mode = wgpu::PresentMode::Fifo;
         ctx.format = Some(config.format);
         surface.configure(&gpu.device, &config);
